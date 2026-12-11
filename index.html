@@ -1510,6 +1510,107 @@ tr.cluster-spacer,
                 padding: 14px 0 !important;
             }
         }
+
+
+
+
+
+
+
+
+
+        /* =========================================================
+           TRADOVATE CSV IMPORTER
+           ========================================================= */
+        .csv-importer-box {
+            margin-top: 20px;
+            padding-top: 18px;
+            border-top: 1px dashed var(--border-color);
+        }
+        .csv-importer-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        .csv-dropzone {
+            border: 2px dashed var(--border-color);
+            border-radius: 8px;
+            padding: 20px 15px;
+            text-align: center;
+            background: var(--bg-color);
+            color: var(--subtle-text);
+            cursor: pointer;
+            transition: all 0.2s ease;
+            margin-bottom: 12px;
+        }
+        .csv-dropzone:hover,
+        .csv-dropzone.drag-over {
+            border-color: var(--link-color);
+            background: rgba(88, 166, 255, 0.08);
+            color: var(--text-color);
+        }
+        .csv-controls-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 10px;
+            margin-bottom: 12px;
+            align-items: end;
+        }
+        .csv-controls-grid label {
+            font-size: 12px;
+            display: block;
+            margin-bottom: 4px;
+        }
+        .csv-controls-grid input,
+        .csv-controls-grid select {
+            padding: 7px 8px;
+            font-size: 12px;
+        }
+        .csv-summary-bar {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 12px;
+            background: var(--header-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            font-size: 12px;
+            margin-bottom: 10px;
+        }
+        #ts-csv-preview-table input[type="text"],
+        #ts-csv-preview-table input[type="number"] {
+            padding: 4px 6px;
+            font-size: 11px;
+            min-width: 70px;
+        }
+        #ts-csv-preview-table input[type="checkbox"] {
+            width: auto;
+            transform: scale(1.15);
+            cursor: pointer;
+        }
+        .csv-dup-badge {
+            font-size: 10px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            background: rgba(255, 193, 7, 0.2);
+            color: #ffc107;
+            border: 1px solid #ffc107;
+            font-weight: bold;
+        }
+        .csv-ok-badge {
+            font-size: 10px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            background: var(--green-bg);
+            color: var(--green-text);
+            border: 1px solid var(--green-border);
+            font-weight: bold;
+        }
     </style>
 </head>
 <body style="background-color: #121212;">
@@ -1789,6 +1890,79 @@ tr.cluster-spacer,
                             </div>
                             <div><button type="submit" id="eval-add-btn">Execute Trade</button></div>
                         </form>
+                        <!-- Tradovate CSV Importer -->
+                        <div id="ts-csv-importer" class="csv-importer-box">
+                            <div class="csv-importer-header">
+                                <div style="font-weight: bold; font-size: 14px; color: var(--text-color);">
+                                    📄 Import Tradovate CSV (Performance.csv)
+                                </div>
+                                <div id="ts-csv-target-accounts-label" style="font-size: 12px; color: var(--subtle-text);">
+                                    Target Account(s): --
+                                </div>
+                            </div>
+
+                            <div class="csv-controls-grid">
+                                <div>
+                                    <label for="ts-csv-timezone">CSV Timezone:</label>
+                                    <select id="ts-csv-timezone">
+                                        <option value="America/New_York" selected>New York (EST/EDT)</option>
+                                        <option value="local">Local Browser Time</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label for="ts-csv-fee">Fee / Contract ($):</label>
+                                    <input type="number" id="ts-csv-fee" value="1.00" step="0.01" min="0">
+                                </div>
+                                <div>
+                                    <label for="ts-csv-sl-ticks">Default SL (Ticks):</label>
+                                    <input type="number" id="ts-csv-sl-ticks" value="50" step="1" min="0">
+                                </div>
+                                <div>
+                                    <label for="ts-csv-tp-ticks">Default TP (Ticks):</label>
+                                    <input type="number" id="ts-csv-tp-ticks" value="200" step="1" min="0">
+                                </div>
+                            </div>
+
+                            <div id="ts-csv-dropzone" class="csv-dropzone">
+                                <div style="font-weight: bold; font-size: 13px; margin-bottom: 4px;">
+                                    Drop Tradovate <code>Performance.csv</code> here or click to browse
+                                </div>
+                                <div style="font-size: 11px; color: var(--subtle-text);">
+                                    Automatically packs split fills &amp; scale-outs into grouped completed trades
+                                </div>
+                                <input type="file" id="ts-csv-file-input" accept=".csv,text/csv" style="display:none;">
+                            </div>
+
+                            <div id="ts-csv-preview-wrapper" style="display: none;">
+                                <div id="ts-csv-summary-bar" class="csv-summary-bar"></div>
+                                <div class="table-wrapper">
+                                    <table id="ts-csv-preview-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Use</th>
+                                                <th>Sym</th>
+                                                <th>Type</th>
+                                                <th>Group ID</th>
+                                                <th>Day / In</th>
+                                                <th>Entry</th>
+                                                <th>SL</th>
+                                                <th>TP</th>
+                                                <th>Qty</th>
+                                                <th>Exit</th>
+                                                <th>Net PnL</th>
+                                                <th>Note 1</th>
+                                                <th>Status</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="ts-csv-preview-tbody"></tbody>
+                                    </table>
+                                </div>
+                                <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 10px;">
+                                    <button type="button" id="ts-csv-clear-btn" style="width: auto; padding: 8px 16px; background: #6c757d;">Clear</button>
+                                    <button type="button" id="ts-csv-import-btn" style="width: auto; padding: 8px 18px; background: #28a745; font-weight: bold;">Import Selected Trades</button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -7033,6 +7207,7 @@ function getNextVariantForDayAndSession(tradingDay, session, allCompletedTrades,
         STATE.centerDate = new Date(today);
         
         setupEventListeners(); 
+        setupCsvImporter();
         subscribeToData();
         subscribeToFundedData(); 
 
@@ -7072,7 +7247,571 @@ function getNextVariantForDayAndSession(tradingDay, session, allCompletedTrades,
             }
         }, 50); 
     } 
+// =========================================================
+    // TRADOVATE PERFORMANCE.CSV IMPORTER
+    // =========================================================
+    let CSV_PARSED_FILLS = [];
+    let CSV_PACKED_TRADES = [];
 
+    function parseCsvLine(line) {
+        const result = [];
+        let current = '';
+        let inQuotes = false;
+        for (let i = 0; i < line.length; i++) {
+            const ch = line[i];
+            if (ch === '"') {
+                if (inQuotes && line[i + 1] === '"') {
+                    current += '"';
+                    i++;
+                } else {
+                    inQuotes = !inQuotes;
+                }
+            } else if (ch === ',' && !inQuotes) {
+                result.push(current.trim());
+                current = '';
+            } else {
+                current += ch;
+            }
+        }
+        result.push(current.trim());
+        return result;
+    }
+
+    function parseTradovateCurrency(val) {
+        if (val === undefined || val === null) return 0;
+        let s = String(val).trim();
+        const isNegative = s.includes('(') && s.includes(')') || s.startsWith('-');
+        const num = parseFloat(s.replace(/[^0-9.]/g, ''));
+        if (isNaN(num)) return 0;
+        return isNegative ? -num : num;
+    }
+
+    function normalizeFuturesSymbol(rawSym) {
+        if (!rawSym) return 'MNQ';
+        const upper = rawSym.trim().toUpperCase();
+        // Strip standard futures contract month code + 1-2 digit year (e.g. MNQZ6 -> MNQ, NQH26 -> NQ)
+        const stripped = upper.replace(/[FGHJKMNQUVXZ]\d{1,2}$/, '');
+        return stripped || upper;
+    }
+
+    function nyWallClockToUtcMs(year, month, day, hour, minute, second) {
+        const utcGuess = Date.UTC(year, month - 1, day, hour, minute, second);
+        const fmt = new Intl.DateTimeFormat('en-US', {
+            timeZone: 'America/New_York',
+            year: 'numeric', month: '2-digit', day: '2-digit',
+            hour: '2-digit', minute: '2-digit', second: '2-digit',
+            hour12: false
+        });
+        const getPartsMs = (ts) => {
+            const parts = fmt.formatToParts(new Date(ts));
+            const get = (t) => parseInt(parts.find(p => p.type === t).value, 10);
+            const h = get('hour') === 24 ? 0 : get('hour');
+            return Date.UTC(get('year'), get('month') - 1, get('day'), h, get('minute'), get('second'));
+        };
+        const diff1 = getPartsMs(utcGuess) - utcGuess;
+        const candidate = utcGuess - diff1;
+        const diff2 = getPartsMs(candidate) - candidate;
+        return utcGuess - diff2;
+    }
+
+    function parseTradovateTimestamp(tsStr, tzMode) {
+        if (!tsStr) return null;
+        const s = tsStr.trim();
+        // Supports MM/DD/YYYY HH:mm:ss (or HH:mm) and YYYY-MM-DD HH:mm:ss
+        let year, month, day, hour = 0, minute = 0, second = 0;
+
+        let match = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+        if (match) {
+            month = parseInt(match[1], 10);
+            day = parseInt(match[2], 10);
+            year = parseInt(match[3], 10);
+            hour = parseInt(match[4], 10);
+            minute = parseInt(match[5], 10);
+            second = parseInt(match[6] || '0', 10);
+        } else {
+            match = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[T\s](\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+            if (!match) return null;
+            year = parseInt(match[1], 10);
+            month = parseInt(match[2], 10);
+            day = parseInt(match[3], 10);
+            hour = parseInt(match[4], 10);
+            minute = parseInt(match[5], 10);
+            second = parseInt(match[6] || '0', 10);
+        }
+
+        if (tzMode === 'America/New_York') {
+            return nyWallClockToUtcMs(year, month, day, hour, minute, second);
+        }
+        return new Date(year, month - 1, day, hour, minute, second).getTime();
+    }
+
+    function parseTradovateCsvText(csvText) {
+        const lines = csvText.split(/\r?\n/).filter(l => l.trim().length > 0);
+        if (lines.length < 2) return [];
+
+        const headers = parseCsvLine(lines[0]).map(h => h.trim());
+        const idx = (name) => headers.indexOf(name);
+
+        const iSym = idx('symbol');
+        const iQty = idx('qty');
+        const iBuyPrice = idx('buyPrice');
+        const iSellPrice = idx('sellPrice');
+        const iPnl = idx('pnl');
+        const iBoughtTs = idx('boughtTimestamp');
+        const iSoldTs = idx('soldTimestamp');
+
+        if ([iSym, iQty, iBuyPrice, iSellPrice, iBoughtTs, iSoldTs].some(i => i === -1)) {
+            alert('CSV missing required Tradovate Performance.csv columns (symbol, qty, buyPrice, sellPrice, boughtTimestamp, soldTimestamp).');
+            return [];
+        }
+
+        const rawRows = [];
+        for (let r = 1; r < lines.length; r++) {
+            const cols = parseCsvLine(lines[r]);
+            if (cols.length < headers.length) continue;
+
+            const qty = parseFloat(cols[iQty]);
+            const buyPrice = parseFloat(cols[iBuyPrice]);
+            const sellPrice = parseFloat(cols[iSellPrice]);
+            if (isNaN(qty) || qty <= 0 || isNaN(buyPrice) || isNaN(sellPrice)) continue;
+
+            rawRows.push({
+                rawSymbol: cols[iSym],
+                symbol: normalizeFuturesSymbol(cols[iSym]),
+                qty,
+                buyPrice,
+                sellPrice,
+                grossPnl: iPnl !== -1 ? parseTradovateCurrency(cols[iPnl]) : null,
+                boughtStr: cols[iBoughtTs],
+                soldStr: cols[iSoldTs]
+            });
+        }
+        return rawRows;
+    }
+
+    function buildPackedCsvTrades() {
+        const tzMode = document.getElementById('ts-csv-timezone')?.value || 'America/New_York';
+        const feePerContract = parseFloat(document.getElementById('ts-csv-fee')?.value) || 0;
+        const slTicks = parseFloat(document.getElementById('ts-csv-sl-ticks')?.value) || 50;
+        const tpTicks = parseFloat(document.getElementById('ts-csv-tp-ticks')?.value) || 200;
+
+        const slPoints = slTicks / 4;
+        const tpPoints = tpTicks / 4;
+
+        // 1. Resolve timestamps & direction per fill-pair
+        const fills = CSV_PARSED_FILLS.map(row => {
+            const boughtTs = parseTradovateTimestamp(row.boughtStr, tzMode);
+            const soldTs = parseTradovateTimestamp(row.soldStr, tzMode);
+            if (!boughtTs || !soldTs) return null;
+
+            const isLong = boughtTs <= soldTs;
+            const type = isLong ? 'Long' : 'Short';
+            const entryTime = isLong ? boughtTs : soldTs;
+            const exitTime = isLong ? soldTs : boughtTs;
+            const entryPrice = isLong ? row.buyPrice : row.sellPrice;
+            const exitPrice = isLong ? row.sellPrice : row.buyPrice;
+            const mult = getFuturesMultiplier(row.symbol);
+            const points = isLong ? (exitPrice - entryPrice) : (entryPrice - exitPrice);
+            const grossPnl = (row.grossPnl !== null && !isNaN(row.grossPnl))
+                ? row.grossPnl
+                : (points * mult * row.qty);
+
+            return {
+                ...row,
+                type,
+                entryTime,
+                exitTime,
+                entryPrice,
+                exitPrice,
+                points,
+                grossPnl
+            };
+        }).filter(Boolean);
+
+        // 2. Sort chronologically by entryTime, then exitTime
+        fills.sort((a, b) => (a.entryTime - b.entryTime) || (a.exitTime - b.exitTime));
+
+        // 3. Pack overlapping fills of same symbol & direction into grouped trades
+        const clusters = [];
+        fills.forEach(f => {
+            let match = null;
+            for (let i = clusters.length - 1; i >= 0; i--) {
+                const c = clusters[i];
+                if (c.symbol === f.symbol && c.type === f.type && f.entryTime <= c.maxExitTime) {
+                    match = c;
+                    break;
+                }
+            }
+            if (!match) {
+                match = {
+                    symbol: f.symbol,
+                    type: f.type,
+                    minEntryTime: f.entryTime,
+                    maxExitTime: f.exitTime,
+                    fills: []
+                };
+                clusters.push(match);
+            }
+            match.fills.push(f);
+            if (f.entryTime < match.minEntryTime) match.minEntryTime = f.entryTime;
+            if (f.exitTime > match.maxExitTime) match.maxExitTime = f.exitTime;
+        });
+
+        // 4. Track variant sequence per (tradingDay + session) across existing DB + current CSV batch
+        const batchVariantTracker = {};
+        const selectedAccs = Array.from(document.querySelectorAll('input[name="funded-account-target"]:checked')).map(cb => cb.value);
+        const primaryAcc = selectedAccs[0] || '';
+
+        CSV_PACKED_TRADES = clusters.map((c, idx) => {
+            let totalQty = 0;
+            let weightedEntrySum = 0;
+            let weightedExitSum = 0;
+            let grossPnl = 0;
+            const entryPricesSet = [];
+
+            let tp1Hit = false;
+            let tp1Level = 0;
+            const legSummaries = {};
+
+            c.fills.forEach(f => {
+                totalQty += f.qty;
+                weightedEntrySum += f.entryPrice * f.qty;
+                weightedExitSum += f.exitPrice * f.qty;
+                grossPnl += f.grossPnl;
+
+                if (!entryPricesSet.includes(f.entryPrice)) entryPricesSet.push(f.entryPrice);
+
+                if (f.points >= 24.5) {
+                    tp1Hit = true;
+                    if (!tp1Level) tp1Level = f.exitPrice;
+                }
+
+                const legKey = `${f.exitTime}_${f.exitPrice.toFixed(2)}`;
+                if (!legSummaries[legKey]) legSummaries[legKey] = { qty: 0, exit: f.exitPrice, pts: f.points };
+                legSummaries[legKey].qty += f.qty;
+            });
+
+            const entry = weightedEntrySum / totalQty;
+            const exit_price = weightedExitSum / totalQty;
+            const isLong = c.type === 'Long';
+            const stoploss = slPoints > 0 ? (isLong ? entry - slPoints : entry + slPoints) : entry;
+            const target = tpPoints > 0 ? (isLong ? entry + tpPoints : entry - tpPoints) : entry;
+
+            const totalFees = feePerContract * totalQty;
+            const net_result = grossPnl - totalFees;
+
+            const session = getSessionFromTimestamp(c.minEntryTime);
+            const tradingDay = getTradingDayString(c.maxExitTime, c.minEntryTime);
+            const vsKey = `${tradingDay}__${session}`;
+
+            if (!batchVariantTracker[vsKey]) {
+                batchVariantTracker[vsKey] = getNextVariantForDayAndSession(
+                    tradingDay, session, STATE.allTsCompletedTrades, STATE.allTsTrades, null
+                );
+            } else {
+                batchVariantTracker[vsKey] += 1;
+            }
+            const groupId = `${session}_${batchVariantTracker[vsKey]}`;
+
+            // Build scale-out note only if there were multiple distinct exit legs
+            const legValues = Object.values(legSummaries);
+            let defaultNote = '';
+            if (legValues.length > 1) {
+                defaultNote = legValues.map(l => `${l.qty}c @ ${l.exit.toFixed(2)} (${l.pts >= 0 ? '+' : ''}${l.pts.toFixed(2)}pt)`).join(' | ');
+            }
+
+            // Duplicate check against existing completed trades for the primary selected account
+            const isDuplicate = Object.values(STATE.allTsCompletedTrades || {}).some(existing => {
+                if (primaryAcc && getEvalAccount(existing) !== primaryAcc) return false;
+                const exTs = getSafeTimestamp({ date: existing.date });
+                return existing.symbol === c.symbol &&
+                    existing.type === c.type &&
+                    Math.abs((parseFloat(existing.entry) || 0) - entry) < 0.02 &&
+                    Math.abs(exTs - c.minEntryTime) < 5000;
+            });
+
+            return {
+                selected: !isDuplicate,
+                isDuplicate,
+                symbol: c.symbol,
+                type: c.type,
+                groupId,
+                tradingDay,
+                date: c.minEntryTime,
+                closed_date: c.maxExitTime,
+                entry,
+                stoploss,
+                original_stoploss: stoploss,
+                target,
+                contracts: totalQty,
+                size: totalQty,
+                exit_price,
+                commissions: feePerContract,
+                grossPnl,
+                totalFees,
+                net_result,
+                entry_prices: entryPricesSet,
+                tp1_hit: tp1Hit,
+                tp1_level: tp1Level,
+                note: defaultNote,
+                fillCount: c.fills.length
+            };
+        });
+
+        renderCsvPreview();
+    }
+
+    function updateCsvTargetAccountsLabel() {
+        const labelEl = document.getElementById('ts-csv-target-accounts-label');
+        if (!labelEl) return;
+        const checked = Array.from(document.querySelectorAll('input[name="funded-account-target"]:checked')).map(cb => cb.value);
+        if (checked.length === 0) {
+            labelEl.innerHTML = `Target Account(s): <span style="color:var(--red-text); font-weight:bold;">None selected (check above)</span>`;
+        } else {
+            labelEl.innerHTML = `Target Account(s): <strong style="color:var(--green-text);">${checked.join(', ')}</strong>`;
+        }
+    }
+
+    function renderCsvPreview() {
+        const wrapper = document.getElementById('ts-csv-preview-wrapper');
+        const tbody = document.getElementById('ts-csv-preview-tbody');
+        const summaryBar = document.getElementById('ts-csv-summary-bar');
+        if (!wrapper || !tbody || !summaryBar) return;
+
+        updateCsvTargetAccountsLabel();
+
+        if (CSV_PACKED_TRADES.length === 0) {
+            wrapper.style.display = 'none';
+            return;
+        }
+
+        wrapper.style.display = 'block';
+
+        const selectedTrades = CSV_PACKED_TRADES.filter(t => t.selected);
+        const totalGross = selectedTrades.reduce((s, t) => s + t.grossPnl, 0);
+        const totalNet = selectedTrades.reduce((s, t) => s + t.net_result, 0);
+
+        summaryBar.innerHTML = `
+            <div>
+                Packed <strong>${CSV_PACKED_TRADES.length}</strong> trade(s) from <strong>${CSV_PARSED_FILLS.length}</strong> CSV fill row(s)
+                (${selectedTrades.length} selected)
+            </div>
+            <div>
+                Gross: <strong style="color:${totalGross >= 0 ? 'var(--green-text)' : 'var(--red-text)'};">$${totalGross.toFixed(2)}</strong>
+                &nbsp;|&nbsp;
+                Net: <strong style="color:${totalNet >= 0 ? 'var(--green-text)' : 'var(--red-text)'};">$${totalNet.toFixed(2)}</strong>
+            </div>
+        `;
+
+        tbody.innerHTML = CSV_PACKED_TRADES.map((t, i) => {
+            const inTime = new Date(t.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false, hourCycle: 'h23' });
+            const statusBadge = t.isDuplicate
+                ? `<span class="csv-dup-badge" title="Similar trade already exists on selected account">Duplicate?</span>`
+                : `<span class="csv-ok-badge">Ready (${t.fillCount} fills)</span>`;
+
+            return `
+            <tr data-csv-idx="${i}">
+                <td style="text-align:center;"><input type="checkbox" class="csv-row-select" data-idx="${i}" ${t.selected ? 'checked' : ''}></td>
+                <td style="font-weight:bold;">${t.symbol}</td>
+                <td style="color:${t.type === 'Long' ? 'var(--green-text)' : 'var(--red-text)'}; font-weight:bold;">${t.type}</td>
+                <td><input type="text" class="csv-edit-field" data-idx="${i}" data-field="groupId" value="${t.groupId}"></td>
+                <td style="font-size:11px;">${t.tradingDay}<br><span style="color:var(--link-color); font-weight:bold;">${inTime}</span></td>
+                <td>${t.entry.toFixed(2)}</td>
+                <td><input type="number" step="0.25" class="csv-edit-field" data-idx="${i}" data-field="stoploss" value="${t.stoploss.toFixed(2)}"></td>
+                <td><input type="number" step="0.25" class="csv-edit-field" data-idx="${i}" data-field="target" value="${t.target.toFixed(2)}"></td>
+                <td style="text-align:center; font-weight:bold;">${t.contracts}</td>
+                <td>${t.exit_price.toFixed(2)}</td>
+                <td style="color:${t.net_result >= 0 ? 'var(--green-text)' : 'var(--red-text)'}; font-weight:bold;">$${t.net_result.toFixed(2)}</td>
+                <td><input type="text" class="csv-edit-field" data-idx="${i}" data-field="note" value="${(t.note || '').replace(/"/g, '&quot;')}" placeholder="Optional note..." style="min-width:140px;"></td>
+                <td>${statusBadge}</td>
+            </tr>`;
+        }).join('');
+    }
+
+    function handleCsvFiles(files) {
+        if (!STATE.isMasterUser || !files || files.length === 0) return;
+        const file = files[0];
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            const parsed = parseTradovateCsvText(ev.target.result || '');
+            if (parsed.length === 0) return;
+            CSV_PARSED_FILLS = parsed;
+
+            // Sync SL/TP ticks from calculator inputs if user changed them
+            const calcSl = document.getElementById('calc-risk-ticks')?.value;
+            const calcTp = document.getElementById('calc-reward-ticks')?.value;
+            const csvSlEl = document.getElementById('ts-csv-sl-ticks');
+            const csvTpEl = document.getElementById('ts-csv-tp-ticks');
+            if (csvSlEl && calcSl) csvSlEl.value = calcSl;
+            if (csvTpEl && calcTp) csvTpEl.value = calcTp;
+
+            buildPackedCsvTrades();
+        };
+        reader.readAsText(file);
+    }
+
+    function importPackedCsvTrades() {
+        if (!STATE.isMasterUser || STATE.isProcessing) return;
+
+        const targetAccounts = Array.from(document.querySelectorAll('input[name="funded-account-target"]:checked')).map(cb => cb.value);
+        if (targetAccounts.length === 0) {
+            return alert('Please select at least one Funded Account above before importing.');
+        }
+
+        const toImport = CSV_PACKED_TRADES.filter(t => t.selected);
+        if (toImport.length === 0) {
+            return alert('No trades are selected for import.');
+        }
+
+        STATE.isProcessing = true;
+        const updates = {};
+        let firstImportedDay = null;
+
+        targetAccounts.forEach(acc => {
+            toImport.forEach(t => {
+                if (!firstImportedDay) firstImportedDay = t.tradingDay;
+
+                const tradeObj = {
+                    symbol: t.symbol,
+                    type: t.type,
+                    setupType: 'Major',
+                    groupId: t.groupId,
+                    evalAccount: acc,
+                    entry: t.entry,
+                    stoploss: t.stoploss,
+                    original_stoploss: t.stoploss,
+                    target: t.target,
+                    contracts: t.contracts,
+                    size: t.contracts,
+                    exit_price: t.exit_price,
+                    commissions: t.commissions,
+                    net_result: t.net_result,
+                    entry_fee: t.totalFees / 2,
+                    exit_fee: t.totalFees / 2,
+                    exchange: 'Futures',
+                    entryFeeType: 'fixed',
+                    exitFeeType: 'fixed',
+                    date: t.date,
+                    closed_date: t.closed_date,
+                    entry_prices: t.entry_prices,
+                    tp1_hit: t.tp1_hit,
+                    tp1_level: t.tp1_level,
+                    note: t.note || ''
+                };
+
+                Object.assign(tradeObj, calculateFuturesMetrics(tradeObj));
+
+                Object.keys(tradeObj).forEach(k => {
+                    if (tradeObj[k] === undefined) delete tradeObj[k];
+                    else if (typeof tradeObj[k] === 'number' && isNaN(tradeObj[k])) tradeObj[k] = 0;
+                });
+
+                const newKey = dbRefs.tsCompletedTrades.push().key;
+                updates[newKey] = tradeObj;
+            });
+        });
+
+        dbRefs.tsCompletedTrades.update(updates).then(() => {
+            CSV_PARSED_FILLS = [];
+            CSV_PACKED_TRADES = [];
+            const fileInput = document.getElementById('ts-csv-file-input');
+            if (fileInput) fileInput.value = '';
+            renderCsvPreview();
+            if (firstImportedDay) {
+                rebuildDatesCache(true);
+                syncCompletedTradesToDate(firstImportedDay, true);
+            }
+            alert(`Imported ${toImport.length} packed trade(s) into ${targetAccounts.join(', ')}!`);
+        }).catch(err => {
+            alert('Error importing CSV trades: ' + err.message);
+        }).finally(() => {
+            STATE.isProcessing = false;
+        });
+    }
+
+    function setupCsvImporter() {
+        const dropzone = document.getElementById('ts-csv-dropzone');
+        const fileInput = document.getElementById('ts-csv-file-input');
+        const previewTbody = document.getElementById('ts-csv-preview-tbody');
+        const importBtn = document.getElementById('ts-csv-import-btn');
+        const clearBtn = document.getElementById('ts-csv-clear-btn');
+        const radioContainer = document.getElementById('funded-account-radios');
+
+        if (!dropzone || !fileInput) return;
+
+        updateCsvTargetAccountsLabel();
+
+        if (radioContainer) {
+            radioContainer.addEventListener('change', updateCsvTargetAccountsLabel);
+            radioContainer.addEventListener('click', () => setTimeout(updateCsvTargetAccountsLabel, 20));
+        }
+
+        dropzone.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', (e) => handleCsvFiles(e.target.files));
+
+        ['dragenter', 'dragover'].forEach(ev => {
+            dropzone.addEventListener(ev, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropzone.classList.add('drag-over');
+            });
+        });
+        ['dragleave', 'drop'].forEach(ev => {
+            dropzone.addEventListener(ev, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropzone.classList.remove('drag-over');
+            });
+        });
+        dropzone.addEventListener('drop', (e) => {
+            if (e.dataTransfer?.files?.length > 0) handleCsvFiles(e.dataTransfer.files);
+        });
+
+        ['ts-csv-timezone', 'ts-csv-fee', 'ts-csv-sl-ticks', 'ts-csv-tp-ticks'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+                el.addEventListener('change', () => {
+                    if (CSV_PARSED_FILLS.length > 0) buildPackedCsvTrades();
+                });
+            }
+        });
+
+        if (previewTbody) {
+            previewTbody.addEventListener('change', (e) => {
+                const idx = parseInt(e.target.dataset.idx, 10);
+                if (isNaN(idx) || !CSV_PACKED_TRADES[idx]) return;
+
+                if (e.target.matches('.csv-row-select')) {
+                    CSV_PACKED_TRADES[idx].selected = e.target.checked;
+                    renderCsvPreview();
+                } else if (e.target.matches('.csv-edit-field')) {
+                    const field = e.target.dataset.field;
+                    if (field === 'stoploss' || field === 'target') {
+                        const num = parseFloat(e.target.value);
+                        if (!isNaN(num)) {
+                            CSV_PACKED_TRADES[idx][field] = num;
+                            if (field === 'stoploss') CSV_PACKED_TRADES[idx].original_stoploss = num;
+                        }
+                    } else {
+                        CSV_PACKED_TRADES[idx][field] = e.target.value;
+                    }
+                }
+            });
+        }
+
+        if (clearBtn) {
+            clearBtn.addEventListener('click', () => {
+                CSV_PARSED_FILLS = [];
+                CSV_PACKED_TRADES = [];
+                fileInput.value = '';
+                renderCsvPreview();
+            });
+        }
+
+        if (importBtn) {
+            importBtn.addEventListener('click', importPackedCsvTrades);
+        }
+    }
     initializeApp();
 
 }); 
