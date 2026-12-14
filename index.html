@@ -7389,7 +7389,7 @@ function getNextVariantForDayAndSession(tradingDay, session, allCompletedTrades,
         return rawRows;
     }
 
-    function buildPackedCsvTrades() {
+   function buildPackedCsvTrades() {
         const tzMode = document.getElementById('ts-csv-timezone')?.value || 'America/New_York';
         const feePerContract = parseFloat(document.getElementById('ts-csv-fee')?.value) || 0;
         const slTicks = parseFloat(document.getElementById('ts-csv-sl-ticks')?.value) || 50;
@@ -7431,14 +7431,14 @@ function getNextVariantForDayAndSession(tradingDay, session, allCompletedTrades,
         // 2. Sort chronologically by entryTime, then exitTime
         fills.sort((a, b) => (a.entryTime - b.entryTime) || (a.exitTime - b.exitTime));
 
-        // 3. Pack overlapping fills of same symbol & direction into grouped trades
-        const clusters = [];
+        // 3. Group overlapping fills of same symbol & direction into Trade Positions (for groupId)
+        const positions = [];
         fills.forEach(f => {
             let match = null;
-            for (let i = clusters.length - 1; i >= 0; i--) {
-                const c = clusters[i];
-                if (c.symbol === f.symbol && c.type === f.type && f.entryTime <= c.maxExitTime) {
-                    match = c;
+            for (let i = positions.length - 1; i >= 0; i--) {
+                const p = positions[i];
+                if (p.symbol === f.symbol && p.type === f.type && f.entryTime <= p.maxExitTime) {
+                    match = p;
                     break;
                 }
             }
@@ -7450,58 +7450,23 @@ function getNextVariantForDayAndSession(tradingDay, session, allCompletedTrades,
                     maxExitTime: f.exitTime,
                     fills: []
                 };
-                clusters.push(match);
+                positions.push(match);
             }
             match.fills.push(f);
             if (f.entryTime < match.minEntryTime) match.minEntryTime = f.entryTime;
             if (f.exitTime > match.maxExitTime) match.maxExitTime = f.exitTime;
         });
 
-        // 4. Track variant sequence per (tradingDay + session) across existing DB + current CSV batch
+        // 4. Within each position, pack fills by exit event (within 5 sec) so each exit shows its real price
         const batchVariantTracker = {};
         const selectedAccs = Array.from(document.querySelectorAll('input[name="funded-account-target"]:checked')).map(cb => cb.value);
         const primaryAcc = selectedAccs[0] || '';
 
-        CSV_PACKED_TRADES = clusters.map((c, idx) => {
-            let totalQty = 0;
-            let weightedEntrySum = 0;
-            let weightedExitSum = 0;
-            let grossPnl = 0;
-            const entryPricesSet = [];
+        const packedRows = [];
 
-            let tp1Hit = false;
-            let tp1Level = 0;
-            const legSummaries = {};
-
-            c.fills.forEach(f => {
-                totalQty += f.qty;
-                weightedEntrySum += f.entryPrice * f.qty;
-                weightedExitSum += f.exitPrice * f.qty;
-                grossPnl += f.grossPnl;
-
-                if (!entryPricesSet.includes(f.entryPrice)) entryPricesSet.push(f.entryPrice);
-
-                if (f.points >= 24.5) {
-                    tp1Hit = true;
-                    if (!tp1Level) tp1Level = f.exitPrice;
-                }
-
-                const legKey = `${f.exitTime}_${f.exitPrice.toFixed(2)}`;
-                if (!legSummaries[legKey]) legSummaries[legKey] = { qty: 0, exit: f.exitPrice, pts: f.points };
-                legSummaries[legKey].qty += f.qty;
-            });
-
-            const entry = weightedEntrySum / totalQty;
-            const exit_price = weightedExitSum / totalQty;
-            const isLong = c.type === 'Long';
-            const stoploss = slPoints > 0 ? (isLong ? entry - slPoints : entry + slPoints) : entry;
-            const target = tpPoints > 0 ? (isLong ? entry + tpPoints : entry - tpPoints) : entry;
-
-            const totalFees = feePerContract * totalQty;
-            const net_result = grossPnl - totalFees;
-
-            const session = getSessionFromTimestamp(c.minEntryTime);
-            const tradingDay = getTradingDayString(c.maxExitTime, c.minEntryTime);
+        positions.forEach(pos => {
+            const session = getSessionFromTimestamp(pos.minEntryTime);
+            const tradingDay = getTradingDayString(pos.maxExitTime, pos.minEntryTime);
             const vsKey = `${tradingDay}__${session}`;
 
             if (!batchVariantTracker[vsKey]) {
@@ -7513,51 +7478,87 @@ function getNextVariantForDayAndSession(tradingDay, session, allCompletedTrades,
             }
             const groupId = `${session}_${batchVariantTracker[vsKey]}`;
 
-            // Build scale-out note only if there were multiple distinct exit legs
-            const legValues = Object.values(legSummaries);
-            let defaultNote = '';
-            if (legValues.length > 1) {
-                defaultNote = legValues.map(l => `${l.qty}c @ ${l.exit.toFixed(2)} (${l.pts >= 0 ? '+' : ''}${l.pts.toFixed(2)}pt)`).join(' | ');
-            }
-
-            // Duplicate check against existing completed trades for the primary selected account
-            const isDuplicate = Object.values(STATE.allTsCompletedTrades || {}).some(existing => {
-                if (primaryAcc && getEvalAccount(existing) !== primaryAcc) return false;
-                const exTs = getSafeTimestamp({ date: existing.date });
-                return existing.symbol === c.symbol &&
-                    existing.type === c.type &&
-                    Math.abs((parseFloat(existing.entry) || 0) - entry) < 0.02 &&
-                    Math.abs(exTs - c.minEntryTime) < 5000;
+            // Sub-group fills inside this position by exitTime (<= 5s apart = same exit leg)
+            const exitLegs = [];
+            pos.fills.sort((a, b) => a.exitTime - b.exitTime).forEach(f => {
+                const lastLeg = exitLegs[exitLegs.length - 1];
+                if (lastLeg && Math.abs(f.exitTime - lastLeg.exitTime) <= 5000) {
+                    lastLeg.fills.push(f);
+                    if (f.exitTime > lastLeg.exitTime) lastLeg.exitTime = f.exitTime;
+                } else {
+                    exitLegs.push({ exitTime: f.exitTime, fills: [f] });
+                }
             });
 
-            return {
-                selected: !isDuplicate,
-                isDuplicate,
-                symbol: c.symbol,
-                type: c.type,
-                groupId,
-                tradingDay,
-                date: c.minEntryTime,
-                closed_date: c.maxExitTime,
-                entry,
-                stoploss,
-                original_stoploss: stoploss,
-                target,
-                contracts: totalQty,
-                size: totalQty,
-                exit_price,
-                commissions: feePerContract,
-                grossPnl,
-                totalFees,
-                net_result,
-                entry_prices: entryPricesSet,
-                tp1_hit: tp1Hit,
-                tp1_level: tp1Level,
-                note: defaultNote,
-                fillCount: c.fills.length
-            };
+            exitLegs.forEach(leg => {
+                let totalQty = 0;
+                let weightedEntrySum = 0;
+                let weightedExitSum = 0;
+                let grossPnl = 0;
+                const entryPricesSet = [];
+
+                leg.fills.forEach(f => {
+                    totalQty += f.qty;
+                    weightedEntrySum += f.entryPrice * f.qty;
+                    weightedExitSum += f.exitPrice * f.qty;
+                    grossPnl += f.grossPnl;
+                    if (!entryPricesSet.includes(f.entryPrice)) entryPricesSet.push(f.entryPrice);
+                });
+
+                const entry = weightedEntrySum / totalQty;
+                const exit_price = weightedExitSum / totalQty;
+                const isLong = pos.type === 'Long';
+                const legPoints = isLong ? (exit_price - entry) : (entry - exit_price);
+                const stoploss = slPoints > 0 ? (isLong ? entry - slPoints : entry + slPoints) : entry;
+                const target = tpPoints > 0 ? (isLong ? entry + tpPoints : entry - tpPoints) : entry;
+
+                const totalFees = feePerContract * totalQty;
+                const net_result = grossPnl - totalFees;
+
+                const tp1Hit = legPoints >= 24.5;
+                const tp1Level = tp1Hit ? exit_price : 0;
+
+                const isDuplicate = Object.values(STATE.allTsCompletedTrades || {}).some(existing => {
+                    if (primaryAcc && getEvalAccount(existing) !== primaryAcc) return false;
+                    const exEntryTs = getSafeTimestamp({ date: existing.date });
+                    const exExitTs = getSafeTimestamp({ closed_date: existing.closed_date });
+                    return existing.symbol === pos.symbol &&
+                        existing.type === pos.type &&
+                        Math.abs((parseFloat(existing.exit_price) || 0) - exit_price) < 0.02 &&
+                        Math.abs(exEntryTs - pos.minEntryTime) < 5000 &&
+                        Math.abs(exExitTs - leg.exitTime) < 5000;
+                });
+
+                packedRows.push({
+                    selected: !isDuplicate,
+                    isDuplicate,
+                    symbol: pos.symbol,
+                    type: pos.type,
+                    groupId,
+                    tradingDay,
+                    date: pos.minEntryTime,
+                    closed_date: leg.exitTime,
+                    entry,
+                    stoploss,
+                    original_stoploss: stoploss,
+                    target,
+                    contracts: totalQty,
+                    size: totalQty,
+                    exit_price,
+                    commissions: feePerContract,
+                    grossPnl,
+                    totalFees,
+                    net_result,
+                    entry_prices: entryPricesSet,
+                    tp1_hit: tp1Hit,
+                    tp1_level: tp1Level,
+                    note: '',
+                    fillCount: leg.fills.length
+                });
+            });
         });
 
+        CSV_PACKED_TRADES = packedRows;
         renderCsvPreview();
     }
 
@@ -7572,7 +7573,7 @@ function getNextVariantForDayAndSession(tradingDay, session, allCompletedTrades,
         }
     }
 
-    function renderCsvPreview() {
+   function renderCsvPreview() {
         const wrapper = document.getElementById('ts-csv-preview-wrapper');
         const tbody = document.getElementById('ts-csv-preview-tbody');
         const summaryBar = document.getElementById('ts-csv-summary-bar');
@@ -7590,10 +7591,11 @@ function getNextVariantForDayAndSession(tradingDay, session, allCompletedTrades,
         const selectedTrades = CSV_PACKED_TRADES.filter(t => t.selected);
         const totalGross = selectedTrades.reduce((s, t) => s + t.grossPnl, 0);
         const totalNet = selectedTrades.reduce((s, t) => s + t.net_result, 0);
+        const uniqueGroups = new Set(CSV_PACKED_TRADES.map(t => `${t.tradingDay}_${t.groupId}`)).size;
 
         summaryBar.innerHTML = `
             <div>
-                Packed <strong>${CSV_PACKED_TRADES.length}</strong> trade(s) from <strong>${CSV_PARSED_FILLS.length}</strong> CSV fill row(s)
+                <strong>${uniqueGroups}</strong> trade group(s) / <strong>${CSV_PACKED_TRADES.length}</strong> exit leg(s) from <strong>${CSV_PARSED_FILLS.length}</strong> CSV fill(s)
                 (${selectedTrades.length} selected)
             </div>
             <div>
@@ -7605,8 +7607,9 @@ function getNextVariantForDayAndSession(tradingDay, session, allCompletedTrades,
 
         tbody.innerHTML = CSV_PACKED_TRADES.map((t, i) => {
             const inTime = new Date(t.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false, hourCycle: 'h23' });
+            const outTime = new Date(t.closed_date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false, hourCycle: 'h23' });
             const statusBadge = t.isDuplicate
-                ? `<span class="csv-dup-badge" title="Similar trade already exists on selected account">Duplicate?</span>`
+                ? `<span class="csv-dup-badge" title="Similar exit leg already exists on selected account">Duplicate?</span>`
                 : `<span class="csv-ok-badge">Ready (${t.fillCount} fills)</span>`;
 
             return `
@@ -7615,19 +7618,18 @@ function getNextVariantForDayAndSession(tradingDay, session, allCompletedTrades,
                 <td style="font-weight:bold;">${t.symbol}</td>
                 <td style="color:${t.type === 'Long' ? 'var(--green-text)' : 'var(--red-text)'}; font-weight:bold;">${t.type}</td>
                 <td><input type="text" class="csv-edit-field" data-idx="${i}" data-field="groupId" value="${t.groupId}"></td>
-                <td style="font-size:11px;">${t.tradingDay}<br><span style="color:var(--link-color); font-weight:bold;">${inTime}</span></td>
+                <td style="font-size:11px;">${t.tradingDay}<br><span style="color:var(--link-color); font-weight:bold;">${inTime} → ${outTime}</span></td>
                 <td>${t.entry.toFixed(2)}</td>
                 <td><input type="number" step="0.25" class="csv-edit-field" data-idx="${i}" data-field="stoploss" value="${t.stoploss.toFixed(2)}"></td>
                 <td><input type="number" step="0.25" class="csv-edit-field" data-idx="${i}" data-field="target" value="${t.target.toFixed(2)}"></td>
                 <td style="text-align:center; font-weight:bold;">${t.contracts}</td>
-                <td>${t.exit_price.toFixed(2)}</td>
+                <td style="font-weight:bold;">${t.exit_price.toFixed(2)}</td>
                 <td style="color:${t.net_result >= 0 ? 'var(--green-text)' : 'var(--red-text)'}; font-weight:bold;">$${t.net_result.toFixed(2)}</td>
                 <td><input type="text" class="csv-edit-field" data-idx="${i}" data-field="note" value="${(t.note || '').replace(/"/g, '&quot;')}" placeholder="Optional note..." style="min-width:140px;"></td>
                 <td>${statusBadge}</td>
             </tr>`;
         }).join('');
     }
-
     function handleCsvFiles(files) {
         if (!STATE.isMasterUser || !files || files.length === 0) return;
         const file = files[0];
